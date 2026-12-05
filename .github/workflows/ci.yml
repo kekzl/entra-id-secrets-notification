@@ -83,3 +83,32 @@ jobs:
           tags: entra-id-secrets-notification:test
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Dependabot patch/minor: squash-merge once all jobs above are green.
+  # No branch protection here, so this job is the gate. Majors get a comment.
+  automerge:
+    needs: [lint, test, docker]
+    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: dependabot/fetch-metadata@v3
+        id: meta
+
+      - name: Merge patch/minor
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --squash --delete-branch "$PR_URL"
+
+      - name: Flag major
+        if: steps.meta.outputs.update-type == 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          gh pr comment "$PR_URL" --body "Major bump (\`${{ steps.meta.outputs.dependency-names }}\` ${{ steps.meta.outputs.previous-version }} -> ${{ steps.meta.outputs.new-version }}): CI is green, merge stays manual."
