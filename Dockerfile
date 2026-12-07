@@ -2,7 +2,7 @@
 # Multi-stage build optimized for Python 3.12+
 
 # Build stage
-FROM python:3.12-slim AS builder
+FROM python:3.15-slim AS builder
 
 WORKDIR /app
 
@@ -27,7 +27,7 @@ RUN pip install --no-cache-dir .
 
 
 # Production stage
-FROM python:3.12-slim AS production
+FROM python:3.15-slim AS production
 
 WORKDIR /app
 
