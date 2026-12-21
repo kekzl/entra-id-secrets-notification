@@ -20,7 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   base images and GitHub Actions are pinned by digest.
 - Compose drops all capabilities and limits processes and `/tmp`.
 
+### Added
+- `EXCLUDED_APPLICATION_IDS` excludes applications from monitoring, e.g. platform-managed
+  ones such as P2P Server (#5).
+
 ### Fixed
+- Certificates that Graph lists as both password and key credential are counted once (#5).
 - `API_ENABLED=true` crashed at startup (`asyncio.run()` inside a running loop).
 
 ### Changed
