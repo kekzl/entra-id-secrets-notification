@@ -43,7 +43,7 @@ for _name in ("httpx", "httpcore"):
 logger = logging.getLogger(__name__)
 
 # Application version
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 class ApplicationContainer:
