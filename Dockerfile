@@ -1,78 +1,64 @@
 # Entra ID Secrets Notification System
-# Multi-stage build optimized for Python 3.12+
+# Stages: builder (locked venv), development (tests), production (default)
 
-# Build stage
-FROM python:3.15-slim AS builder
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
+
+
+FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f AS builder
+
+COPY --from=uv /uv /usr/local/bin/uv
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_NO_CACHE=1
 
 WORKDIR /app
 
-# Install build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
+COPY pyproject.toml uv.lock ./
 
-# Create virtual environment
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
+# Versions and hashes come from uv.lock; --locked fails if it is out of date
+RUN uv sync --locked --no-install-project
 
-# Install pip and build tools
-RUN pip install --no-cache-dir --upgrade pip
 
-# Copy project files for installation
-COPY pyproject.toml README.md ./
+# Run tests: docker build --target development -t entra-dev . && docker run --rm entra-dev
+FROM builder AS development
+
+RUN uv sync --locked --no-install-project --extra dev \
+    && useradd --create-home --shell /usr/sbin/nologin --uid 1000 appuser
+
 COPY src/ ./src/
+COPY tests/ ./tests/
 
-# Install the package
-RUN pip install --no-cache-dir .
-
-
-# Production stage
-FROM python:3.15-slim AS production
-
-WORKDIR /app
-
-# Create non-root user for security
-RUN useradd --create-home --shell /bin/bash --uid 1000 appuser
-
-# Copy virtual environment from builder
-COPY --from=builder /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
-
-# Copy application code
-COPY --chown=appuser:appuser src/ ./src/
-
-# Switch to non-root user
 USER appuser
 
-# Python runtime configuration
-ENV PYTHONUNBUFFERED=1 \
+ENTRYPOINT ["python", "-m", "pytest", "-p", "no:cacheprovider"]
+
+
+FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f AS production
+
+WORKDIR /app
+
+RUN useradd --no-create-home --shell /usr/sbin/nologin --uid 1000 appuser
+
+# Code and venv stay root-owned, so the running process cannot modify them
+COPY --from=builder /opt/venv /opt/venv
+COPY src/ ./src/
+
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONFAULTHANDLER=1
 
-# Expose API port (configurable via API_PORT env var)
+USER appuser
+
+# Only used when API_ENABLED=true (configurable via API_PORT)
 EXPOSE 8080
 
 # Health check - verify the application can be imported
 HEALTHCHECK --interval=5m --timeout=30s --start-period=10s --retries=3 \
     CMD python -c "from src.main import main; print('OK')" || exit 1
 
-# Run the application using the installed entry point
 ENTRYPOINT ["python", "-m", "src.main"]
-
-
-# Development stage (optional)
-FROM production AS development
-
-USER root
-
-# Copy project files needed for dev install
-COPY --chown=appuser:appuser pyproject.toml README.md ./
-COPY --chown=appuser:appuser tests/ ./tests/
-
-# Install development dependencies
-RUN pip install --no-cache-dir pytest pytest-asyncio pytest-cov
-
-USER appuser
-
-# Override entrypoint for development
-ENTRYPOINT ["python", "-m", "pytest"]

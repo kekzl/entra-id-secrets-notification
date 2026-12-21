@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -14,12 +14,17 @@ if TYPE_CHECKING:
     from ....domain.entities import Credential, ExpirationReport
 
 
+def _escape(text: str) -> str:
+    """Neutralise Markdown link syntax so names cannot inject links."""
+    return text.replace("[", "(").replace("]", ")")
+
+
 @dataclass(frozen=True, slots=True)
 class TeamsConfig:
     """Teams notification configuration."""
 
     enabled: bool = False
-    webhook_url: str = ""
+    webhook_url: str = field(default="", repr=False)
 
 
 class TeamsNotificationSender(BaseNotificationSender):
@@ -54,8 +59,8 @@ class TeamsNotificationSender(BaseNotificationSender):
             self._logger.info("Teams notification sent")
             return True
 
-        except Exception:
-            self._logger.exception("Failed to send Teams notification")
+        except Exception as e:
+            self._log_webhook_failure("Teams", e)
             return False
 
     def _build_adaptive_card(self, report: ExpirationReport) -> dict[str, Any]:
@@ -163,11 +168,11 @@ class TeamsNotificationSender(BaseNotificationSender):
                 }
             )
             for cred in expired[:3]:
-                name = cred.display_name or str(cred.id)[:8]
+                name = _escape(cred.display_name or str(cred.id)[:8])
                 items.append(
                     {
                         "type": "TextBlock",
-                        "text": f"• {cred.application_name} - {cred.credential_type} '{name}' "
+                        "text": f"• {_escape(cred.application_name)} - {cred.credential_type} '{name}' "
                         f"[Manage]({cred.azure_portal_url})",
                         "wrap": True,
                         "spacing": "None",
@@ -185,11 +190,11 @@ class TeamsNotificationSender(BaseNotificationSender):
                 }
             )
             for cred in critical[:3]:
-                name = cred.display_name or str(cred.id)[:8]
+                name = _escape(cred.display_name or str(cred.id)[:8])
                 items.append(
                     {
                         "type": "TextBlock",
-                        "text": f"• {cred.application_name} - '{name}' ({cred.days_until_expiry}d) "
+                        "text": f"• {_escape(cred.application_name)} - '{name}' ({cred.days_until_expiry}d) "
                         f"[Manage]({cred.azure_portal_url})",
                         "wrap": True,
                         "spacing": "None",
@@ -207,11 +212,11 @@ class TeamsNotificationSender(BaseNotificationSender):
                 }
             )
             for cred in warning[:3]:
-                name = cred.display_name or str(cred.id)[:8]
+                name = _escape(cred.display_name or str(cred.id)[:8])
                 items.append(
                     {
                         "type": "TextBlock",
-                        "text": f"• {cred.application_name} - '{name}' ({cred.days_until_expiry}d) "
+                        "text": f"• {_escape(cred.application_name)} - '{name}' ({cred.days_until_expiry}d) "
                         f"[Manage]({cred.azure_portal_url})",
                         "wrap": True,
                         "spacing": "None",

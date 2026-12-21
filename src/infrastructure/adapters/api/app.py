@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Security, status
 from fastapi.responses import JSONResponse
+from fastapi.security import APIKeyHeader
 
 from .models import (
     CheckResponse,
@@ -64,10 +67,12 @@ class ApiState:
         self.version = version
         self.last_report: ExpirationReport | None = None
         self.last_check_at: datetime | None = None
+        self.check_lock = asyncio.Lock()
 
 
 def create_app(
     check_func: Callable[[], Coroutine[None, None, CheckResult]],
+    api_key: str,
     version: str = "1.1.0",
 ) -> FastAPI:
     """
@@ -75,12 +80,25 @@ def create_app(
 
     Args:
         check_func: Async function to execute credential check.
+        api_key: Key that clients must send as X-API-Key (all routes except /health).
         version: Application version string.
 
     Returns:
         Configured FastAPI application.
     """
+    if not api_key:
+        msg = "api_key must not be empty"
+        raise ValueError(msg)
+
     state = ApiState(check_func=check_func, version=version)
+    key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+    async def require_api_key(key: str | None = Security(key_header)) -> None:
+        if key is None or not secrets.compare_digest(key.encode(), api_key.encode()):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or missing API key",
+            )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
@@ -117,12 +135,14 @@ def create_app(
 
     @app.get(
         "/api/v1/report",
+        dependencies=[Depends(require_api_key)],
         response_model=ReportResponse,
         tags=["Reports"],
         summary="Get latest report",
         description="Get the latest credential expiration report summary. "
         "Does not include any credential details for security.",
         responses={
+            401: {"model": ErrorResponse, "description": "Invalid or missing API key"},
             404: {"model": ErrorResponse, "description": "No report available"},
         },
     )
@@ -136,19 +156,28 @@ def create_app(
 
     @app.post(
         "/api/v1/check",
+        dependencies=[Depends(require_api_key)],
         response_model=CheckResponse,
         tags=["Operations"],
         summary="Trigger credential check",
         description="Trigger an on-demand credential expiration check. "
         "This will scan all Entra ID applications and optionally send notifications.",
         responses={
+            401: {"model": ErrorResponse, "description": "Invalid or missing API key"},
+            409: {"model": ErrorResponse, "description": "A check is already running"},
             500: {"model": ErrorResponse, "description": "Check failed"},
         },
     )
     async def trigger_check() -> CheckResponse:
+        if state.check_lock.locked():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A check is already running",
+            )
         try:
             logger.info("API: Triggering credential check...")
-            result = await state.check_func()
+            async with state.check_lock:
+                result = await state.check_func()
 
             # Store the report for future queries
             state.last_report = result.report
@@ -170,19 +199,19 @@ def create_app(
             logger.exception("API: Credential check failed")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Credential check failed: {e}",
+                detail="Credential check failed, see server log",
             ) from e
 
     @app.exception_handler(Exception)
     async def global_exception_handler(
         request: Request,  # noqa: ARG001
-        exc: Exception,
+        exc: Exception,  # noqa: ARG001
     ) -> JSONResponse:
         """Handle uncaught exceptions."""
         logger.exception("Unhandled exception in API")
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"error": "Internal server error", "detail": str(exc)},
+            content={"error": "Internal server error", "detail": None},
         )
 
     return app

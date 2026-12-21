@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- SMTP STARTTLS now verifies the server certificate and host name. **Servers with
+  a self-signed certificate need their CA in the trust store.**
+- The REST API requires `API_KEY` (header `X-API-Key`) on `/api/v1/*`, no longer
+  returns exception text, and answers 409 while a check is running.
+- Webhook URLs no longer appear in logs; secrets are excluded from config `repr`.
+- Application and credential names are escaped in email, Slack and Teams messages.
+- The Graph access token is only sent to `graph.microsoft.com`.
+- Teams and Slack webhook URLs must use `https://`.
+- The Docker image installs the locked, hash-checked dependencies from `uv.lock`;
+  base images and GitHub Actions are pinned by digest.
+- Compose drops all capabilities and limits processes and `/tmp`.
+
+### Fixed
+- `API_ENABLED=true` crashed at startup (`asyncio.run()` inside a running loop).
+
+### Changed
+- Updated all locked dependencies and GitHub Actions.
+
 ## [1.1.0] - 2026-07-07
 
 ### Added

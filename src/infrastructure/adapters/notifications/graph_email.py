@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from html import escape
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import httpx
@@ -23,7 +24,7 @@ class GraphEmailConfig:
     enabled: bool = False
     tenant_id: str = ""
     client_id: str = ""
-    client_secret: str = ""
+    client_secret: str = field(default="", repr=False)
     from_address: str = ""  # Sender mailbox (app needs Mail.Send permission)
     to_addresses: str = ""  # Comma-separated recipients
     save_to_sent_items: bool = False
@@ -202,10 +203,10 @@ a:hover {{ text-decoration: underline; }}
         sorted_creds = sorted(credentials, key=lambda c: c.days_until_expiry)
         for cred in sorted_creds[:15]:
             status = cred.get_status(report.thresholds).value.upper()
-            name = cred.display_name or str(cred.id)[:8]
+            name = escape(cred.display_name or str(cred.id)[:8])
             expiry = cred.expiry_date.strftime("%Y-%m-%d")
             portal_url = cred.azure_portal_url
-            rows += f"<tr><td>{cred.application_name}</td><td>{cred.credential_type}</td>"
+            rows += f"<tr><td>{escape(cred.application_name)}</td><td>{cred.credential_type}</td>"
             rows += f"<td>{name}</td><td>{expiry}</td><td>{status}</td>"
             rows += f'<td><a href="{portal_url}" target="_blank">Manage</a></td></tr>\n'
 

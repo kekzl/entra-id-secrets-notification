@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
+from urllib.parse import urlsplit
 
 import httpx
 import msal
@@ -19,7 +20,7 @@ class GraphClientConfig:
 
     tenant_id: str
     client_id: str
-    client_secret: str
+    client_secret: str = field(repr=False)
     timeout: float = 30.0
 
 
@@ -120,6 +121,12 @@ class GraphClient:
 
                 # Handle both relative and absolute URLs
                 full_url = url if url.startswith("http") else f"{self.GRAPH_BASE_URL}{url}"
+
+                # The bearer token must never follow a nextLink to another host
+                parts = urlsplit(full_url)
+                if (parts.scheme, parts.netloc) != ("https", "graph.microsoft.com"):
+                    msg = f"Refusing to send token to unexpected host: {parts.netloc}"
+                    raise RuntimeError(msg)
 
                 response = await client.get(full_url, headers=headers)
                 response.raise_for_status()

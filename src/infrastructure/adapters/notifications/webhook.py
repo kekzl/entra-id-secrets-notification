@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -20,7 +20,7 @@ class WebhookConfig:
     """Webhook notification configuration."""
 
     enabled: bool = False
-    url: str = ""
+    url: str = field(default="", repr=False)
 
 
 class WebhookNotificationSender(BaseNotificationSender):
@@ -52,11 +52,11 @@ class WebhookNotificationSender(BaseNotificationSender):
                 )
                 response.raise_for_status()
 
-            self._logger.info("Webhook notification sent to %s", self._config.url)
+            self._logger.info("Webhook notification sent")
             return True
 
-        except Exception:
-            self._logger.exception("Failed to send webhook notification")
+        except Exception as e:
+            self._log_webhook_failure("webhook", e)
             return False
 
     def _build_payload(self, report: ExpirationReport) -> dict[str, Any]:

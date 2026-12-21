@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import smtplib
-from dataclasses import dataclass
+import ssl
+from dataclasses import dataclass, field
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from html import escape
 from typing import TYPE_CHECKING
 
 from ....domain.value_objects import CredentialSource, NotificationLevel
@@ -23,7 +25,7 @@ class EmailConfig:
     server: str = ""
     port: int = 587
     username: str = ""
-    password: str = ""
+    password: str = field(default="", repr=False)
     from_address: str = ""
     to_addresses: str = ""  # Comma-separated
     use_tls: bool = True
@@ -56,9 +58,12 @@ class EmailNotificationSender(BaseNotificationSender):
             msg = self._build_message(report)
             recipients = [r.strip() for r in self._config.to_addresses.split(",")]
 
-            with smtplib.SMTP(self._config.server, self._config.port) as server:
+            with smtplib.SMTP(self._config.server, self._config.port, timeout=30) as server:
                 if self._config.use_tls:
-                    server.starttls()
+                    # Without a context smtplib does not verify the certificate.
+                    server.starttls(context=ssl.create_default_context())
+                elif self._config.password:
+                    self._logger.warning("SMTP_USE_TLS=false: password is sent unencrypted")
                 if self._config.username and self._config.password:
                     server.login(self._config.username, self._config.password)
                 server.sendmail(self._config.from_address, recipients, msg.as_string())
@@ -213,10 +218,10 @@ a:hover {{ text-decoration: underline; }}
         sorted_creds = sorted(credentials, key=lambda c: c.days_until_expiry)
         for cred in sorted_creds[:15]:
             status = cred.get_status(report.thresholds).value.upper()
-            name = cred.display_name or str(cred.id)[:8]
+            name = escape(cred.display_name or str(cred.id)[:8])
             expiry = cred.expiry_date.strftime("%Y-%m-%d")
             portal_url = cred.azure_portal_url
-            rows += f"<tr><td>{cred.application_name}</td><td>{cred.credential_type}</td>"
+            rows += f"<tr><td>{escape(cred.application_name)}</td><td>{cred.credential_type}</td>"
             rows += f"<td>{name}</td><td>{expiry}</td><td>{status}</td>"
             rows += f'<td><a href="{portal_url}" target="_blank">Manage</a></td></tr>\n'
 
