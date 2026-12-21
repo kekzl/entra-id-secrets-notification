@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-22
 
 ### Security
 - SMTP STARTTLS now verifies the server certificate and host name. **Servers with
@@ -20,7 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   base images and GitHub Actions are pinned by digest.
 - Compose drops all capabilities and limits processes and `/tmp`.
 
+### Added
+- `EXCLUDED_APPLICATION_IDS` excludes applications from monitoring, e.g. platform-managed
+  ones such as P2P Server (#5).
+
 ### Fixed
+- Certificates that Graph lists as both password and key credential are counted once (#5).
 - `API_ENABLED=true` crashed at startup (`asyncio.run()` inside a running loop).
 
 ### Changed
@@ -55,5 +60,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Domain-Driven Design with a hexagonal (ports and adapters) architecture.
 - Docker-based deployment.
 
+[1.2.0]: https://github.com/kekzl/entra-id-secrets-notification/releases/tag/v1.2.0
 [1.1.0]: https://github.com/kekzl/entra-id-secrets-notification/releases/tag/v1.1.0
 [1.0.0]: https://github.com/kekzl/entra-id-secrets-notification/releases/tag/v1.0.0
