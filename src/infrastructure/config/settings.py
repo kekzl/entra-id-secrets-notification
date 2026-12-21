@@ -3,6 +3,7 @@
 import os
 from dataclasses import dataclass, field
 from functools import cached_property
+from typing import ClassVar
 
 from ...domain.value_objects import ExpirationThresholds
 from ..adapters.entra_id.graph_client import GraphClientConfig
@@ -38,10 +39,14 @@ def _env_list(key: str) -> list[str]:
 class Settings:
     """Application settings container."""
 
+    MIN_API_KEY_LENGTH: ClassVar[int] = 32
+
     # Azure/Entra ID
     azure_tenant_id: str = field(default_factory=lambda: _env_str("AZURE_TENANT_ID"))
     azure_client_id: str = field(default_factory=lambda: _env_str("AZURE_CLIENT_ID"))
-    azure_client_secret: str = field(default_factory=lambda: _env_str("AZURE_CLIENT_SECRET"))
+    azure_client_secret: str = field(
+        default_factory=lambda: _env_str("AZURE_CLIENT_SECRET"), repr=False
+    )
 
     # Thresholds
     critical_threshold_days: int = field(
@@ -71,29 +76,33 @@ class Settings:
     smtp_server: str = field(default_factory=lambda: _env_str("SMTP_SERVER"))
     smtp_port: int = field(default_factory=lambda: _env_int("SMTP_PORT", 587))
     smtp_username: str = field(default_factory=lambda: _env_str("SMTP_USERNAME"))
-    smtp_password: str = field(default_factory=lambda: _env_str("SMTP_PASSWORD"))
+    smtp_password: str = field(default_factory=lambda: _env_str("SMTP_PASSWORD"), repr=False)
     smtp_from: str = field(default_factory=lambda: _env_str("SMTP_FROM"))
     smtp_to: str = field(default_factory=lambda: _env_str("SMTP_TO"))
     smtp_use_tls: bool = field(default_factory=lambda: _env_bool("SMTP_USE_TLS", default=True))
 
     # Teams settings
     teams_enabled: bool = field(default_factory=lambda: _env_bool("TEAMS_ENABLED"))
-    teams_webhook_url: str = field(default_factory=lambda: _env_str("TEAMS_WEBHOOK_URL"))
+    teams_webhook_url: str = field(
+        default_factory=lambda: _env_str("TEAMS_WEBHOOK_URL"), repr=False
+    )
 
     # Slack settings
     slack_enabled: bool = field(default_factory=lambda: _env_bool("SLACK_ENABLED"))
-    slack_webhook_url: str = field(default_factory=lambda: _env_str("SLACK_WEBHOOK_URL"))
+    slack_webhook_url: str = field(
+        default_factory=lambda: _env_str("SLACK_WEBHOOK_URL"), repr=False
+    )
 
     # Webhook settings
     webhook_enabled: bool = field(default_factory=lambda: _env_bool("WEBHOOK_ENABLED"))
-    webhook_url: str = field(default_factory=lambda: _env_str("WEBHOOK_URL"))
+    webhook_url: str = field(default_factory=lambda: _env_str("WEBHOOK_URL"), repr=False)
 
     # Graph email settings (MS Graph API)
     graph_email_enabled: bool = field(default_factory=lambda: _env_bool("GRAPH_EMAIL_ENABLED"))
     graph_email_tenant_id: str = field(default_factory=lambda: _env_str("GRAPH_EMAIL_TENANT_ID"))
     graph_email_client_id: str = field(default_factory=lambda: _env_str("GRAPH_EMAIL_CLIENT_ID"))
     graph_email_client_secret: str = field(
-        default_factory=lambda: _env_str("GRAPH_EMAIL_CLIENT_SECRET")
+        default_factory=lambda: _env_str("GRAPH_EMAIL_CLIENT_SECRET"), repr=False
     )
     graph_email_from: str = field(default_factory=lambda: _env_str("GRAPH_EMAIL_FROM"))
     graph_email_to: str = field(default_factory=lambda: _env_str("GRAPH_EMAIL_TO"))
@@ -105,6 +114,7 @@ class Settings:
     api_enabled: bool = field(default_factory=lambda: _env_bool("API_ENABLED"))
     api_host: str = field(default_factory=lambda: _env_str("API_HOST", "0.0.0.0"))  # noqa: S104
     api_port: int = field(default_factory=lambda: _env_int("API_PORT", 8080))
+    api_key: str = field(default_factory=lambda: _env_str("API_KEY"), repr=False)
 
     def validate(self) -> None:
         """Validate required settings."""
@@ -120,6 +130,18 @@ class Settings:
         if missing:
             msg = f"Missing required environment variables: {', '.join(missing)}"
             raise ValueError(msg)
+
+        if self.api_enabled and len(self.api_key) < self.MIN_API_KEY_LENGTH:
+            msg = f"API_ENABLED=true requires API_KEY with at least {self.MIN_API_KEY_LENGTH} characters"
+            raise ValueError(msg)
+
+        for name, enabled, url in (
+            ("TEAMS_WEBHOOK_URL", self.teams_enabled, self.teams_webhook_url),
+            ("SLACK_WEBHOOK_URL", self.slack_enabled, self.slack_webhook_url),
+        ):
+            if enabled and url and not url.lower().startswith("https://"):
+                msg = f"{name} must use https://"
+                raise ValueError(msg)
 
     @cached_property
     def graph_config(self) -> GraphClientConfig:

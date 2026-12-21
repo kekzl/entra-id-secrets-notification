@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -14,12 +14,17 @@ if TYPE_CHECKING:
     from ....domain.entities import Credential, ExpirationReport
 
 
+def _escape(text: str) -> str:
+    """Escape Slack control characters so names cannot inject links or mentions."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("`", "'")
+
+
 @dataclass(frozen=True, slots=True)
 class SlackConfig:
     """Slack notification configuration."""
 
     enabled: bool = False
-    webhook_url: str = ""
+    webhook_url: str = field(default="", repr=False)
 
 
 class SlackNotificationSender(BaseNotificationSender):
@@ -54,8 +59,8 @@ class SlackNotificationSender(BaseNotificationSender):
             self._logger.info("Slack notification sent")
             return True
 
-        except Exception:
-            self._logger.exception("Failed to send Slack notification")
+        except Exception as e:
+            self._log_webhook_failure("Slack", e)
             return False
 
     def _build_slack_message(self, report: ExpirationReport) -> dict[str, Any]:
@@ -165,27 +170,27 @@ class SlackNotificationSender(BaseNotificationSender):
         if expired:
             parts.append("*🔴 Expired:*")
             for cred in expired[:3]:
-                name = cred.display_name or str(cred.id)[:8]
+                name = _escape(cred.display_name or str(cred.id)[:8])
                 parts.append(
-                    f"• `{cred.application_name}` - {cred.credential_type} _{name}_ "
+                    f"• `{_escape(cred.application_name)}` - {cred.credential_type} _{name}_ "
                     f"<{cred.azure_portal_url}|Manage>"
                 )
 
         if critical:
             parts.append("\n*🟠 Critical (≤7 days):*")
             for cred in critical[:3]:
-                name = cred.display_name or str(cred.id)[:8]
+                name = _escape(cred.display_name or str(cred.id)[:8])
                 parts.append(
-                    f"• `{cred.application_name}` - _{name}_ ({cred.days_until_expiry}d) "
+                    f"• `{_escape(cred.application_name)}` - _{name}_ ({cred.days_until_expiry}d) "
                     f"<{cred.azure_portal_url}|Manage>"
                 )
 
         if warning:
             parts.append("\n*🟡 Warning (≤30 days):*")
             for cred in warning[:3]:
-                name = cred.display_name or str(cred.id)[:8]
+                name = _escape(cred.display_name or str(cred.id)[:8])
                 parts.append(
-                    f"• `{cred.application_name}` - _{name}_ ({cred.days_until_expiry}d) "
+                    f"• `{_escape(cred.application_name)}` - _{name}_ ({cred.days_until_expiry}d) "
                     f"<{cred.azure_portal_url}|Manage>"
                 )
 

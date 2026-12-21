@@ -37,6 +37,9 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[logging.StreamHandler(sys.stdout)],
 )
+# httpx logs full request URLs at INFO, which would leak webhook secrets
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 # Application version
@@ -134,7 +137,7 @@ class Application:
             logger.info("Running scheduled check...")
             await self.run_once()
 
-    def run_api(self) -> None:
+    async def run_api(self) -> None:
         """Run in API server mode."""
         import uvicorn
 
@@ -149,16 +152,19 @@ class Application:
         # Create FastAPI app with check function
         app = create_app(
             check_func=self.run_once,
+            api_key=self._settings.api_key,
             version=__version__,
         )
 
-        # Run uvicorn server
-        uvicorn.run(
+        # uvicorn.run() starts its own event loop and fails inside this one
+        config = uvicorn.Config(
             app,
             host=self._settings.api_host,
             port=self._settings.api_port,
             log_level=self._settings.log_level.lower(),
+            server_header=False,
         )
+        await uvicorn.Server(config).serve()
 
     async def run(self) -> int:
         """
@@ -169,7 +175,7 @@ class Application:
         """
         # API mode takes precedence if enabled
         if self._settings.api_enabled:
-            self.run_api()
+            await self.run_api()
             return 0
 
         match self._settings.run_mode.lower():

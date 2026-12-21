@@ -6,6 +6,8 @@ import logging
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
+import httpx
+
 if TYPE_CHECKING:
     from ....domain.entities import Credential, ExpirationReport
 
@@ -26,6 +28,15 @@ class BaseNotificationSender(ABC):
     def is_configured(self) -> bool:
         """Check if the sender is properly configured."""
         ...
+
+    def _log_webhook_failure(self, channel: str, exc: Exception) -> None:
+        """Log a failed webhook call. Webhook URLs are secrets and httpx puts them in messages."""
+        reason = (
+            f"HTTP {exc.response.status_code}"
+            if isinstance(exc, httpx.HTTPStatusError)
+            else type(exc).__name__
+        )
+        self._logger.error("Failed to send %s notification: %s", channel, reason)
 
     def format_credential_list(
         self,

@@ -1,0 +1,8 @@
+# Allowlist: nothing else (.env, .git) reaches the build context
+*
+!pyproject.toml
+!uv.lock
+!src/
+!tests/
+**/__pycache__/
+**/*.py[cod]

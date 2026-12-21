@@ -165,6 +165,8 @@ SMTP_TO=admin@example.com
 SMTP_USE_TLS=true
 ```
 
+With `SMTP_USE_TLS=true` the server certificate is verified. A server with a self-signed certificate needs its CA in the container's trust store (`SSL_CERT_FILE`).
+
 #### Microsoft Teams
 ```env
 TEAMS_ENABLED=true
@@ -210,7 +212,11 @@ Enable the REST API for health checks, summary reports, and on-demand credential
 API_ENABLED=true
 API_HOST=0.0.0.0
 API_PORT=8080
+# Required, min. 32 characters: openssl rand -hex 32
+API_KEY=
 ```
+
+All endpoints except `/health` and the OpenAPI documentation require the key in the `X-API-Key` header. The API speaks plain HTTP: put a TLS reverse proxy in front of it before exposing it beyond localhost.
 
 #### API Endpoints
 
@@ -234,7 +240,7 @@ curl http://localhost:8080/health
 
 #### Example: Get Report
 ```bash
-curl http://localhost:8080/api/v1/report
+curl -H "X-API-Key: $API_KEY" http://localhost:8080/api/v1/report
 ```
 ```json
 {
@@ -260,7 +266,7 @@ curl http://localhost:8080/api/v1/report
 
 #### Example: Trigger Check
 ```bash
-curl -X POST http://localhost:8080/api/v1/check
+curl -X POST -H "X-API-Key: $API_KEY" http://localhost:8080/api/v1/check
 ```
 
 #### OpenAPI Documentation
