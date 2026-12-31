@@ -352,3 +352,7 @@ docker compose logs -f
 ## License
 
 MIT License - see [LICENSE](LICENSE) file.
+
+## Author
+
+Built by [Raph](https://github.com/kekzl), who also runs [AImeric](https://aimeric.de/?utm_source=github): online training on AI literacy, cyber security and data protection for companies (in German).
